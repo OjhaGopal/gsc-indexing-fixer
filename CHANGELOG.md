@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 (2026-12-29)
+- Fix: robots.txt checks now follow Google's rules (RFC 9309): `*` and `$` wildcards, only the most
+  specific user-agent group applies, the longest rule wins, and Allow wins a tie. The old checker
+  (`urllib.robotparser`) ignored wildcards, so rules like `Disallow: /*/tree/` were treated as allowed.
+- README: a definition up front, question-style headings, a comparison of approaches, and a table of
+  all 15 Search Console reasons with what each means and its usual fix.
+- `assets/social-preview.png` for the repository's social preview.
+
 ## 0.1.1 (2026-12-29)
 - README hero banner (`assets/hero.svg`).
 - Docs: rewritten README (how it works, real results, FAQ), `CLAUDE.md` (developer rules),

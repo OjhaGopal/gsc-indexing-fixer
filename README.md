@@ -13,6 +13,11 @@
   Give it your GSC exports. Get a grouped diagnosis, fixes on a git branch, and proof they worked.
 </p>
 
+**gsc-indexing-fixer is a free, open-source Claude Code skill that diagnoses and fixes Google Search
+Console "Why pages aren't indexed" issues from your GSC exports.** It checks every URL live, groups
+URLs that share one cause (a redirect rule, a template's canonical, the sitemap generator), fixes
+each cause once on a git branch, and re-checks production to prove the fix worked.
+
 <p align="center">
   <a href="https://github.com/OjhaGopal/gsc-indexing-fixer/actions/workflows/tests.yml"><img src="https://github.com/OjhaGopal/gsc-indexing-fixer/actions/workflows/tests.yml/badge.svg" alt="tests" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
@@ -22,19 +27,21 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
-  <a href="#how-it-works">How it works</a> ·
+  <a href="#how-does-it-work">How it works</a> ·
+  <a href="#what-does-each-search-console-reason-mean">Reasons</a> ·
   <a href="#real-results">Results</a> ·
   <a href="#what-you-get">Output</a> ·
   <a href="#faq">FAQ</a> ·
   <a href="docs/COMMANDS.md">Commands</a>
 </p>
 
-> **Status: v0.1.** The analysis phase has been tested on a real site with about 1,500 GSC URLs.
-> The fix and verify phases work but are new. Review every commit on the branch before you merge it.
+> **Status: v0.1 · last updated 2026-12-29.** The analysis phase has been tested on a real site with
+> about 1,500 GSC URLs. The fix and verify phases work but are new. Review every commit on the branch
+> before you merge it.
 
 ---
 
-## Why
+## What problem does it solve?
 
 Search Console tells you *that* 700 pages are "Not found (404)" and 200 are "Crawled - currently
 not indexed". It doesn't tell you that 580 of those 404s already redirect, that 40 come from one
@@ -44,7 +51,7 @@ takes days, and fixing it page by page is how sites end up with redirect chains 
 This skill does the sorting. It checks every URL live, groups URLs that share a cause, and fixes
 the one place that causes each group: a redirect rule, a layout's canonical, the sitemap generator.
 
-## How it works
+## How does it work?
 
 ```mermaid
 flowchart LR
@@ -68,6 +75,38 @@ flowchart LR
 | **3. Verify** | After you deploy: re-checks production against each group's expected result, then writes the Search Console checklist | No |
 
 Everything is saved in `gsc-fix/state.json`. Stop at any point and say "continue the GSC fixes" later.
+
+## How is it different from other Search Console tools?
+
+Most indexing tools fall into one of three types. gsc-indexing-fixer is built around a fourth.
+
+| Approach | What it does | The catch |
+|---|---|---|
+| **Indexing API submitters** | Push URLs to Google's Indexing API | Google allows it only for job postings and livestreams; it doesn't fix why a page isn't indexed |
+| **URL Inspection API checkers** | Ask Google about each URL | 2,000 checks per day per site, and they show Google's last crawl, not today's page |
+| **Audit-only skills and crawlers** | Report problems and suggest fixes | Someone still has to find which template or rule causes each group, fix it and check the result |
+| **gsc-indexing-fixer** | Live-checks every exported URL (free, unlimited), groups them by cause, fixes each cause once in your code on a branch, and verifies each fix against an expected result | Needs your site's repo for the fix phase. Google's "Validate fix" is still a manual click |
+
+## What does each Search Console reason mean?
+
+What Google means by each "Why pages aren't indexed" reason, and what usually fixes it. The full
+playbook, with how to tell the cases apart, is in [`references/gsc-reasons.md`](skills/gsc-indexing-fixer/references/gsc-reasons.md).
+
+| GSC reason | What it means | Usual fix |
+|---|---|---|
+| **Not found (404)** | Google requested the URL and got 404 or 410 | Single-hop 301 to a true successor; leave real dead URLs as 404; remove them from the sitemap. Often already fixed and waiting for recrawl |
+| **Soft 404** | The page returns 200 but looks empty or like an error page | Return a real 404/410, or render the missing content on the server |
+| **Page with redirect** | The URL redirects, so Google indexes the target. Usually correct | Only fix chains, temporary (302/307) redirects, loops, and redirecting URLs listed in the sitemap |
+| **Redirect error** | Google couldn't follow the redirect: a loop, a too-long chain or a bad target | Break the loop; send the URL to its final target in one hop |
+| **Excluded by 'noindex' tag** | Google saw `noindex` in a meta tag or the `X-Robots-Tag` header | Remove accidental noindex at its source; keep intentional ones out of the sitemap |
+| **Blocked by robots.txt** | robots.txt disallows the URL for Googlebot | Fix over-broad rules. To keep a page out of the index, allow crawling and use noindex |
+| **Alternate page with proper canonical tag** | The URL points its canonical at another page and Google agreed. Usually correct | Nothing, unless it's a real page canonicalised by mistake |
+| **Duplicate without user-selected canonical** | Google sees duplicates and the page declares no canonical | Add a self-referencing canonical at the template level; server-render empty client-side shells |
+| **Duplicate, Google chose different canonical than user** | Google picked a different URL than your canonical | Make redirects, canonicals, internal links and the sitemap all agree on one URL |
+| **Crawled - currently not indexed** | Google fetched the page and chose not to index it for now | Fix any technical cause the live check finds; otherwise improve content and internal links. Not a code bug |
+| **Discovered - currently not indexed** | Google knows the URL but hasn't crawled it yet | Clean stale sitemap entries; add crawlable internal links; then wait |
+| **Server error (5xx)** | Google got a 5xx response | Fix crashing routes in code; check hosting, CDN or WAF for errors that only bots get |
+| **Blocked (401 / 403 / other 4xx)** | Google got an auth, forbidden or other client error | Keep private pages out of the sitemap; unblock public pages in WAF or bot-protection rules |
 
 ## Real results
 
@@ -178,5 +217,6 @@ Run the tests with `python3 -m unittest discover -s tests -v`. They start a loca
 
 ## License and author
 
-[MIT](LICENSE) © 2026 [Gopal Ojha](https://github.com/OjhaGopal). If you use it in research or a write-up,
-GitHub's **Cite this repository** button uses [CITATION.cff](CITATION.cff).
+Built and maintained by [Gopal Ojha](https://github.com/OjhaGopal), a software engineer who built it
+to fix indexing issues on a production fintech site. [MIT](LICENSE) © 2026 Gopal Ojha. If you use it
+in research or a write-up, GitHub's **Cite this repository** button uses [CITATION.cff](CITATION.cff).

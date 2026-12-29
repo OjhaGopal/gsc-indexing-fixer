@@ -5,6 +5,7 @@ Run from the repo root:  python3 -m unittest discover -s tests -v
 
 import contextlib
 import csv
+import gzip
 import io
 import json
 import os
@@ -26,6 +27,7 @@ import report  # noqa: E402
 import state  # noqa: E402
 
 WORDS = " ".join(f"word{i}" for i in range(400))
+BOMB = gzip.compress(b"<html><body>" + b"0" * (40 * 1024 * 1024))  # ~40 KB on the wire, 40 MB inflated
 
 
 def page(title, canonical=None, robots=None, body=WORDS):
@@ -48,6 +50,15 @@ class Site(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_raw(self, status, data, headers):
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html")
+        for k, v in headers.items():
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -76,6 +87,11 @@ class Site(BaseHTTPRequestHandler):
             "/boom": lambda: self.send(500, "oops"),
             "/static/app.js": lambda: self.send(200, "console.log(1)", ctype="application/javascript"),
             "/link-canon": lambda: self.send(200, page("LC"), headers={"Link": f'<{o}/ok>; rel="canonical"'}),
+            "/bomb": lambda: self.send_raw(200, BOMB, {"Content-Encoding": "gzip"}),
+            # DTD hidden after 8 KB of padding: a byte search of the first few KB would miss it.
+            "/sitemap-dtd.xml": lambda: self.send(200, '<?xml version="1.0"?>' + "<!--" + "x" * 8192 + "-->"
+                                                  '<!DOCTYPE urlset [<!ENTITY a "aaaaaaaaaa">]><urlset><url><loc>&a;</loc></url></urlset>',
+                                                  ctype="application/xml"),
         }
         (routes.get(p) or (lambda: self.send(404, page("Not found"))))()
 
@@ -208,6 +224,20 @@ class TestLiveCheck(FixtureCase):
         for want in ("200", "301->200 chain", "301->200 slash canon~slash", "redirect-loop", "200 noindex",
                      "?from 200 canon~noquery", "200 no-canonical soft404?", "404", "500", "asset", "307->200 temp"):
             self.assertIn(want, sigs)
+
+    def test_gzip_bomb_is_capped(self):
+        run(ingest, "--workspace", self.ws, self.write("soft-404.csv", f"url\n{self.origin}/bomb\n"))
+        run(live_check, "--workspace", self.ws, "--rps", "0", "--no-sitemap")
+        res = self.load()["live"][self.origin + "/bomb"]
+        self.assertLessEqual(res["html_bytes"], live_check.MAX_BYTES)
+        self.assertIn("html_over_2mb", res["flags"])
+
+    def test_sitemap_with_dtd_is_refused(self):
+        run(ingest, "--workspace", self.ws, self.write("soft-404.csv", f"url\n{self.origin}/ok\n"))
+        run(live_check, "--workspace", self.ws, "--rps", "0", "--sitemap", self.origin + "/sitemap-dtd.xml")
+        sitemaps = self.load()["site_checks"]["sitemaps"]
+        self.assertIn("DTD", sitemaps[0]["error"])
+        self.assertEqual(self.load()["site_checks"]["sitemap_url_count"], 0)
 
     def test_junk_url_from_gsc_does_not_crash(self):
         # GSC really reports URLs like this; urllib refuses them unless percent-encoded.

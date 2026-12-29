@@ -15,7 +15,6 @@ before deploying. Only the site's own host (and its subdomains) is ever requeste
 """
 
 import argparse
-import gzip
 import os
 import re
 import sys
@@ -24,10 +23,10 @@ import time
 import urllib.error
 import urllib.request
 import urllib.robotparser
-import xml.etree.ElementTree as ET
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
+from pyexpat import ExpatError, ParserCreate
 from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -45,6 +44,7 @@ UA = {
 MAX_HOPS = 10
 MAX_BYTES = 3 * 1024 * 1024
 GOOGLEBOT_LIMIT = 2 * 1024 * 1024
+SITEMAP_MAX_BYTES = 50 * 1024 * 1024  # Google's per-file sitemap limit
 ASSET_RX = re.compile(r"\.(js|mjs|css|map|json|xml|txt|woff2?|ttf|otf|eot|png|jpe?g|gif|webp|avif|svg|ico|mp4|webm|m3u8|ts|mp3|pdf|zip)$", re.I)
 SOFT404_RX = re.compile(r"\b(404|not found|page (?:does not|doesn't) exist|no longer available|nothing (?:was )?found|page not found)\b", re.I)
 
@@ -122,7 +122,7 @@ def safe_url(url):
                        quote(p.query, safe="/%:@!$&'()*+,;=-._~?"), ""))
 
 
-def fetch(url, ua, throttle, timeout):
+def fetch(url, ua, throttle, timeout, max_bytes=MAX_BYTES):
     """One request, no redirect following. Returns (status, headers, body_bytes, error)."""
     throttle.wait()
     try:
@@ -133,9 +133,9 @@ def fetch(url, ua, throttle, timeout):
     for attempt in (1, 2):
         try:
             with OPENER.open(req, timeout=timeout) as r:
-                return r.status, r.headers, read_body(r), None
+                return r.status, r.headers, read_body(r, max_bytes), None
         except urllib.error.HTTPError as e:
-            body = read_body(e) if e.code < 300 or e.code >= 400 else b""
+            body = read_body(e, max_bytes) if e.code < 300 or e.code >= 400 else b""
             return e.code, e.headers, body, None
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
             if attempt == 2:
@@ -145,19 +145,28 @@ def fetch(url, ua, throttle, timeout):
             return None, {}, b"", f"{type(e).__name__}: {e}"
 
 
-def read_body(resp):
+def inflate(raw, limit):
+    """Decompress gzip / zlib / raw deflate without ever producing more than `limit` bytes
+    (a few KB of gzip can expand to gigabytes). Returns (data, exceeded_limit)."""
+    for wbits in (47, -15):  # 47 = auto-detect gzip or zlib header; -15 = raw deflate
+        try:
+            out = zlib.decompressobj(wbits).decompress(raw, limit + 1)
+        except zlib.error:
+            continue
+        return out[:limit], len(out) > limit
+    raise ValueError("not gzip/deflate data")
+
+
+def read_body(resp, max_bytes=MAX_BYTES):
     try:
-        raw = resp.read(MAX_BYTES + 1)
+        raw = resp.read(max_bytes + 1)
     except Exception:
         return b""
-    enc = (resp.headers.get("Content-Encoding") or "").lower()
-    try:
-        if enc == "gzip":
-            return gzip.decompress(raw)
-        if enc == "deflate":
-            return zlib.decompress(raw)
-    except (OSError, zlib.error):
-        return raw
+    if (resp.headers.get("Content-Encoding") or "").lower() in ("gzip", "deflate"):
+        try:
+            return inflate(raw, max_bytes)[0]
+        except ValueError:
+            return raw
     return raw
 
 
@@ -333,6 +342,42 @@ def load_robots(origin, ua, throttle, timeout, site_checks):
     return rp, []
 
 
+def parse_sitemap(body):
+    """Return (root element name, <loc> values). Sitemaps never need a DTD, so the parser
+    refuses any DOCTYPE or entity declaration wherever it appears and in any encoding."""
+    def refuse(*_args):
+        raise ValueError("sitemap declares a DTD or entities")
+
+    parser = ParserCreate(namespace_separator=" ")
+    parser.StartDoctypeDeclHandler = refuse
+    parser.EntityDeclHandler = refuse
+    parser.ExternalEntityRefHandler = refuse
+    root, locs, text, in_loc = [], [], [], [False]
+
+    def start(name, _attrs):
+        local = name.rsplit(" ", 1)[-1]
+        if not root:
+            root.append(local)
+        if local == "loc":
+            in_loc[0] = True
+            text.clear()
+
+    def end(name):
+        if name.rsplit(" ", 1)[-1] == "loc":
+            in_loc[0] = False
+            loc = "".join(text).strip()
+            if loc:
+                locs.append(loc)
+
+    def data(chunk):
+        if in_loc[0]:
+            text.append(chunk)
+
+    parser.StartElementHandler, parser.EndElementHandler, parser.CharacterDataHandler = start, end, data
+    parser.Parse(body, True)
+    return (root[0] if root else None), locs
+
+
 def load_sitemaps(urls, ctx, site_checks, limit_files=200):
     found, queue, seen, files = set(), list(urls), set(), []
     while queue and len(seen) < limit_files:
@@ -340,28 +385,24 @@ def load_sitemaps(urls, ctx, site_checks, limit_files=200):
         if sm in seen or not ctx["host_ok"](sm):
             continue
         seen.add(sm)
-        status, _h, body, err = fetch(sm, ctx["ua"], ctx["throttle"], ctx["timeout"])
+        status, _h, body, err = fetch(sm, ctx["ua"], ctx["throttle"], ctx["timeout"], SITEMAP_MAX_BYTES)
         entry = {"url": sm, "status": status, "error": err, "urls": 0}
         files.append(entry)
         if status != 200 or not body:
             continue
+        over = len(body) > SITEMAP_MAX_BYTES
         if sm.endswith(".gz") or body[:2] == b"\x1f\x8b":
             try:
-                body = gzip.decompress(body)
-            except OSError:
+                body, over = inflate(body, SITEMAP_MAX_BYTES)
+            except ValueError:
                 pass
-        # Sitemaps never need a DTD; refusing one rules out entity-expansion attacks
-        # without pulling in defusedxml.
-        if re.search(rb"<!(DOCTYPE|ENTITY)", body[:4096], re.I):
-            entry["error"] = "refused: sitemap declares a DTD/entities"
-            continue
+        if over:
+            entry["warning"] = "over 50 MB uncompressed (Google's per-file limit); only the first 50 MB was read"
         try:
-            root = ET.fromstring(body)
-        except ET.ParseError as e:
-            entry["error"] = f"xml parse error: {e}"
+            tag, locs = parse_sitemap(body[:SITEMAP_MAX_BYTES])
+        except (ExpatError, ValueError) as e:
+            entry["error"] = f"refused or invalid XML: {e}"
             continue
-        tag = root.tag.split("}")[-1]
-        locs = [el.text.strip() for el in root.iter() if el.tag.split("}")[-1] == "loc" and el.text]
         if tag == "sitemapindex":
             queue.extend(locs)
             entry["children"] = len(locs)

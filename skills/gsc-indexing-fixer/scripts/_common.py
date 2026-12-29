@@ -8,7 +8,7 @@ import tempfile
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 STATE_VERSION = 1
 DEFAULT_WORKSPACE = "gsc-fix"
 

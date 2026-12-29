@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+title: gsc-indexing-fixer
+message: >-
+  If you use this software, please cite it using the metadata from this file.
+type: software
+authors:
+  - alias: OjhaGopal
+    given-names: Gopal
+    family-names: Ojha
+    website: 'https://github.com/OjhaGopal'
+repository-code: 'https://github.com/OjhaGopal/gsc-indexing-fixer'
+url: 'https://github.com/OjhaGopal/gsc-indexing-fixer'
+abstract: >-
+  A Claude Code skill that turns Google Search Console "Why pages aren't indexed"
+  exports into a grouped analysis, template-level fixes on a git branch, live
+  verification, and a manual Search Console checklist.
+license: MIT
+version: 0.1.1
+date-released: '2026-12-29'
+keywords:
+  - seo
+  - google-search-console
+  - indexing
+  - technical-seo
+  - claude-code

@@ -10,22 +10,25 @@ permissions:
 
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
         python: ["3.10", "3.13"]
-        include:
-          # One macOS job only: macOS runners are scarce and extra jobs get cancelled
-          # after waiting in the queue. It also covers the oldest supported Python,
-          # which newer Ubuntu runners no longer ship.
-          - os: macos-latest
-            python: "3.9"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      - name: Run tests (stdlib only, no installs)
+        run: python -m unittest discover -s tests -v
+
+  # Oldest supported Python. Newer Ubuntu runners no longer ship 3.9 and macOS runners
+  # often sit in the queue until GitHub cancels them, so use the official image instead.
+  test-py39:
+    runs-on: ubuntu-latest
+    container: python:3.9-slim
+    steps:
+      - uses: actions/checkout@v5
       - name: Run tests (stdlib only, no installs)
         run: python -m unittest discover -s tests -v

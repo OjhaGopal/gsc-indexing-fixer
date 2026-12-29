@@ -155,6 +155,61 @@ class TestReasonMatching(unittest.TestCase):
             self.assertEqual(_common.match_reason(text), want, text)
 
 
+class TestRobots(unittest.TestCase):
+    """Google's robots.txt rules. urllib.robotparser ignores `*` and `$`, so it got these wrong."""
+
+    TEXT = """
+User-agent: *
+Disallow: /*/tree/
+Disallow: /search$
+Disallow: /private/
+Allow: /private/public-page
+Disallow: /*.pdf$
+
+User-agent: Googlebot-Image
+Disallow: /
+
+User-agent: Googlebot
+User-agent: Bingbot
+Crawl-delay: 1
+Disallow: /tmp/
+Allow: /tmp/ok
+Disallow: /tmp/ok$
+"""
+
+    def setUp(self):
+        self.rb = live_check.Robots(self.TEXT)
+
+    def ok(self, ua, path):
+        return self.rb.can_fetch(ua, "https://ex.com" + path)
+
+    def test_wildcards_and_end_anchor(self):
+        self.assertFalse(self.ok("OAI-SearchBot", "/user/repo/tree/main/docs"))
+        self.assertTrue(self.ok("OAI-SearchBot", "/user/repo/blob/main/README.md"))
+        self.assertFalse(self.ok("OAI-SearchBot", "/search"))
+        self.assertTrue(self.ok("OAI-SearchBot", "/search/advanced"))
+        self.assertFalse(self.ok("OAI-SearchBot", "/files/report.pdf"))
+        self.assertTrue(self.ok("OAI-SearchBot", "/files/report.pdf?v=2"))
+
+    def test_longest_match_wins_and_allow_wins_ties(self):
+        self.assertFalse(self.ok("OAI-SearchBot", "/private/x"))
+        self.assertTrue(self.ok("OAI-SearchBot", "/private/public-page"))
+        # "Allow: /tmp/ok" (7 chars) vs "Disallow: /tmp/ok$" (8 chars): the longer rule wins.
+        self.assertFalse(self.ok("Googlebot", "/tmp/ok"))
+        self.assertTrue(self.ok("Googlebot", "/tmp/ok/more"))
+
+    def test_most_specific_group_only(self):
+        # Googlebot has its own group, so the * group's rules don't apply to it.
+        self.assertTrue(self.ok("Googlebot", "/private/x"))
+        self.assertFalse(self.ok("Googlebot", "/tmp/x"))
+        self.assertTrue(self.ok("Bingbot", "/user/repo/tree/main"))
+        self.assertFalse(self.ok("Googlebot-Image", "/anything"))
+
+    def test_empty_or_missing_file_allows_everything(self):
+        self.assertTrue(live_check.Robots("").can_fetch("Googlebot", "https://ex.com/a"))
+        self.assertTrue(live_check.Robots("User-agent: *\nDisallow:\n").can_fetch("Googlebot", "https://ex.com/a"))
+
+
 class TestIngest(FixtureCase):
     def test_csv_pasted_and_zip(self):
         o = self.origin

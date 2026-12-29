@@ -22,7 +22,6 @@ import threading
 import time
 import urllib.error
 import urllib.request
-import urllib.robotparser
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
@@ -321,25 +320,68 @@ def host_key(url):
     return f"{p.scheme}://{p.netloc}".lower()
 
 
+class Robots:
+    """robots.txt as Google reads it (RFC 9309): only the most specific matching user-agent
+    group applies, the longest matching rule wins, Allow wins a tie, and `*` / `$` are wildcards.
+    urllib.robotparser ignores the wildcards, which gets rules like `Disallow: /*/tree/` wrong."""
+
+    def __init__(self, text):
+        self.groups = {}  # agent -> [(allow, pattern, regex)], merged across groups
+        agents, in_rules = [], False
+        for raw in text.splitlines():
+            line = raw.split("#", 1)[0].strip()
+            key, sep, val = line.partition(":")
+            if not sep:
+                continue
+            key, val = key.strip().lower(), val.strip()
+            if key == "user-agent":
+                if in_rules:
+                    agents, in_rules = [], False
+                agents.append(val.lower())
+                self.groups.setdefault(val.lower(), [])
+            elif key in ("allow", "disallow"):
+                in_rules = True
+                if val:  # an empty Disallow means "allow everything"
+                    for a in agents:
+                        self.groups[a].append((key == "allow", val, self._compile(val)))
+
+    @staticmethod
+    def _compile(pattern):
+        anchored = pattern.endswith("$")
+        body = re.escape(pattern[:-1] if anchored else pattern).replace(r"\*", ".*")
+        return re.compile(body + ("$" if anchored else ""))
+
+    def can_fetch(self, ua, url):
+        p = urlsplit(url)
+        path = (p.path or "/") + (f"?{p.query}" if p.query else "")
+        if path == "/robots.txt":
+            return True
+        token = ua.lower()
+        named = [a for a in self.groups if a != "*" and token.startswith(a)]
+        rules = self.groups.get(max(named, key=len) if named else "*", [])
+        best = None
+        for allow, pattern, rx in rules:
+            if rx.match(path) and (best is None or len(pattern) > len(best[1])
+                                   or (len(pattern) == len(best[1]) and allow)):
+                best = (allow, pattern)
+        return best is None or best[0]
+
+
 def load_robots(origin, ua, throttle, timeout, site_checks):
     status, _h, body, err = fetch(origin + "/robots.txt", ua, throttle, timeout)
     site_checks.setdefault("robots_txt", {})[origin] = {"status": status, "error": err}
-    rp = urllib.robotparser.RobotFileParser()
     if status == 200:
         text = body.decode("utf-8", "replace")
-        rp.parse(text.splitlines())
         sitemaps = re.findall(r"(?im)^\s*sitemap:\s*(\S+)", text)
         site_checks["robots_txt"][origin]["sitemaps"] = sitemaps
         if re.search(r"(?im)^\s*disallow:\s*/\s*$", text):
             site_checks["robots_txt"][origin]["warning"] = "contains 'Disallow: /' (check which user-agent group)"
-        return rp, sitemaps
+        return Robots(text), sitemaps
     if status and 400 <= status < 500:
-        rp.allow_all = True  # Google treats 4xx robots.txt as "no restrictions"
-        return rp, []
+        return Robots(""), []  # Google treats a 4xx robots.txt as "no restrictions"
     # 5xx or unreachable: Google may stop crawling the site. Flag it as a site-wide blocker.
     site_checks["robots_txt"][origin]["blocker"] = "robots.txt unreachable or 5xx; Google may pause crawling"
-    rp.allow_all = True
-    return rp, []
+    return Robots(""), []
 
 
 def parse_sitemap(body):

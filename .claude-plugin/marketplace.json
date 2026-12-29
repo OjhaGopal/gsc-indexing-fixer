@@ -1,0 +1,11 @@
+{
+  "name": "gsc-indexing-fixer",
+  "owner": { "name": "Gopal Ojha", "url": "https://github.com/OjhaGopal" },
+  "plugins": [
+    {
+      "name": "gsc-indexing-fixer",
+      "source": "./",
+      "description": "Diagnose and fix Google Search Console indexing issues from GSC exports, one template at a time."
+    }
+  ]
+}

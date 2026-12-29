@@ -1,0 +1,10 @@
+{
+  "name": "gsc-indexing-fixer",
+  "version": "0.1.0",
+  "description": "Turn Google Search Console 'Pages not indexed' exports into a grouped analysis, template-level fixes on a git branch, live verification, and a Validate-fix checklist.",
+  "author": { "name": "Gopal Ojha", "url": "https://github.com/OjhaGopal" },
+  "homepage": "https://github.com/OjhaGopal/gsc-indexing-fixer",
+  "repository": "https://github.com/OjhaGopal/gsc-indexing-fixer",
+  "license": "MIT",
+  "keywords": ["seo", "google-search-console", "indexing", "technical-seo", "sitemap", "canonical", "redirects"]
+}

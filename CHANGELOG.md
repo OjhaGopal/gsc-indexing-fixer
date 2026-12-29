@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.1.1 (2026-12-29)
+- README hero banner (`assets/hero.svg`).
 - Docs: rewritten README (how it works, real results, FAQ), `CLAUDE.md` (developer rules),
   `AGENTS.md` (Codex, Cursor, Gemini CLI and other agents), `PRIVACY.md`, `CITATION.cff`, and
   `docs/` (ARCHITECTURE, COMMANDS, INSTALLATION, TROUBLESHOOTING).

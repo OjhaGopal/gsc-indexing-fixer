@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="t d">
+  <title id="t">gsc-indexing-fixer</title>
+  <desc id="d">Search Console's list of pages that aren't indexed (1,486 URLs across reasons like Not found 404 and Page with redirect) flows through three steps (analyse, fix on a branch, verify live) into 72 groups, each fixed at its source.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#121b36"/>
+    </linearGradient>
+    <!-- userSpaceOnUse: an objectBoundingBox gradient doesn't render on a zero-height line -->
+    <linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="460" y1="0" x2="740" y2="0">
+      <stop offset="0" stop-color="#f87171"/>
+      <stop offset="0.5" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#1d2747"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <style>
+    .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .row  { font-size: 14px; fill: #dbe3f4; }
+    .num  { font-size: 14px; fill: #8a97b8; }
+    .head { font-size: 15px; font-weight: 600; fill: #c9d3ee; }
+    .meta { font-size: 13px; fill: #6b7a9e; }
+    .pill { font-size: 14px; font-weight: 600; fill: #f1f5ff; }
+  </style>
+
+  <rect width="1200" height="420" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="420" rx="24" fill="url(#dots)" opacity="0.7"/>
+
+  <!-- Title -->
+  <text x="60" y="80" class="mono" font-size="34" font-weight="700" fill="#f8fafc">gsc-indexing-fixer</text>
+  <text x="60" y="114" class="sans" font-size="18" fill="#9aa7c7">Search Console “not indexed” → grouped by cause, fixed at the source, verified live.</text>
+
+  <!-- Left panel: what GSC reports -->
+  <rect x="60" y="148" width="400" height="224" rx="16" fill="#141c35" stroke="#26304f"/>
+  <text x="84" y="181" class="sans head">Why pages aren't indexed</text>
+  <text x="436" y="181" class="mono meta" text-anchor="end">1,486 URLs</text>
+  <line x1="84" y1="194" x2="436" y2="194" stroke="#26304f"/>
+  <g class="sans">
+    <circle cx="89" cy="218" r="5" fill="#f87171"/><text x="104" y="223" class="row">Not found (404)</text><text x="436" y="223" class="mono num" text-anchor="end">703</text>
+    <circle cx="89" cy="250" r="5" fill="#fb923c"/><text x="104" y="255" class="row">Page with redirect</text><text x="436" y="255" class="mono num" text-anchor="end">285</text>
+    <circle cx="89" cy="282" r="5" fill="#f87171"/><text x="104" y="287" class="row">Crawled – currently not indexed</text><text x="436" y="287" class="mono num" text-anchor="end">218</text>
+    <circle cx="89" cy="314" r="5" fill="#fb923c"/><text x="104" y="319" class="row">Alternate page with proper canonical</text><text x="436" y="319" class="mono num" text-anchor="end">176</text>
+    <circle cx="89" cy="346" r="5" fill="#fbbf24"/><text x="104" y="351" class="row">+ 3 more reasons</text><text x="436" y="351" class="mono num" text-anchor="end">104</text>
+  </g>
+
+  <!-- Middle: the three phases -->
+  <line x1="464" y1="260" x2="730" y2="260" stroke="url(#flow)" stroke-width="2.5" stroke-dasharray="6 6" marker-end="url(#arrow)"/>
+  <line x1="600" y1="208" x2="600" y2="240" stroke="#3b4670" stroke-width="2" stroke-dasharray="3 5" stroke-linecap="round"/>
+  <line x1="600" y1="280" x2="600" y2="312" stroke="#3b4670" stroke-width="2" stroke-dasharray="3 5" stroke-linecap="round"/>
+  <g class="sans" text-anchor="middle">
+    <rect x="508" y="170" width="184" height="36" rx="18" fill="#1a2342" stroke="#60a5fa"/>
+    <text x="600" y="193" class="pill">1 · analyse</text>
+    <rect x="508" y="242" width="184" height="36" rx="18" fill="#1a2342" stroke="#a78bfa"/>
+    <text x="600" y="265" class="pill">2 · fix on a branch</text>
+    <rect x="508" y="314" width="184" height="36" rx="18" fill="#1a2342" stroke="#34d399"/>
+    <text x="600" y="337" class="pill">3 · verify live</text>
+  </g>
+
+  <!-- Right panel: grouped and fixed -->
+  <rect x="740" y="148" width="400" height="224" rx="16" fill="#141c35" stroke="#26304f"/>
+  <text x="764" y="181" class="sans head">Grouped by cause</text>
+  <text x="1116" y="181" class="mono meta" text-anchor="end">72 groups</text>
+  <line x1="764" y1="194" x2="1116" y2="194" stroke="#26304f"/>
+  <g id="check">
+    <circle cx="772" cy="218" r="9" fill="#0b3b2e" stroke="#34d399"/>
+    <path d="M767.5 218.5 l3 3 l6 -6.5" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <use href="#check" y="32"/><use href="#check" y="64"/><use href="#check" y="96"/><use href="#check" y="128"/>
+  <g class="sans">
+    <text x="792" y="223" class="mono" font-size="14" font-weight="700" fill="#34d399">583</text><text x="836" y="223" class="row">already redirect · no action</text>
+    <text x="792" y="255" class="mono" font-size="14" font-weight="700" fill="#34d399">132</text><text x="836" y="255" class="row">?from= links · one canonical rule</text>
+    <text x="792" y="287" class="mono" font-size="14" font-weight="700" fill="#34d399">41</text><text x="836" y="287" class="row">duplicate paths · one redirect map</text>
+    <text x="792" y="319" class="mono" font-size="14" font-weight="700" fill="#34d399">39</text><text x="836" y="319" class="row">/api/* 404s · one route rule</text>
+    <text x="792" y="351" class="mono" font-size="14" font-weight="700" fill="#34d399">11</text><text x="836" y="351" class="row">slash loops · one redirect</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="60" y="400" class="sans meta">Claude Code skill · Python standard library · MIT</text>
+  <text x="1140" y="400" class="sans meta" text-anchor="end">results from a real 1,486-URL site</text>
+</svg>

@@ -214,6 +214,16 @@ Disallow: /tmp/ok$
         self.assertFalse(rb.can_fetch("Googlebot", "https://ex.com/x/any/y"))
         self.assertLess(time.monotonic() - start, 0.5)
 
+    def test_many_agents_share_one_rule_list(self):
+        # 3,000 agents x 3,000 rules must store 3,000 rules, not 9 million copies.
+        text = "".join(f"User-agent: bot{i}\nUser-agent: bot{i}\n" for i in range(3000))
+        text += "".join(f"Disallow: /p{i}/\n" for i in range(3000))
+        rb = live_check.Robots(text)
+        lists = {id(lst): lst for lsts in rb.groups.values() for lst in lsts}
+        self.assertEqual(sum(len(lst) for lst in lists.values()), 3000)
+        self.assertTrue(all(len(lsts) == 1 for lsts in rb.groups.values()))  # duplicates skipped
+        self.assertFalse(rb.can_fetch("bot7", "https://ex.com/p42/x"))
+
     def test_empty_or_missing_file_allows_everything(self):
         self.assertTrue(live_check.Robots("").can_fetch("Googlebot", "https://ex.com/a"))
         self.assertTrue(live_check.Robots("User-agent: *\nDisallow:\n").can_fetch("Googlebot", "https://ex.com/a"))

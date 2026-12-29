@@ -328,8 +328,10 @@ class Robots:
     urllib.robotparser ignores the wildcards, which gets rules like `Disallow: /*/tree/` wrong."""
 
     def __init__(self, text):
-        self.groups = {}  # agent -> [(allow, pattern, regex)], merged across groups
-        agents, in_rules = [], False
+        # agent -> the rule lists of every group naming it. Agents in one group share that group's
+        # single list, so memory grows with the file, not with agents x rules.
+        self.groups = {}
+        agents, rules, in_rules = set(), [], False
         for raw in text.splitlines():
             line = raw.split("#", 1)[0].strip()
             key, sep, val = line.partition(":")
@@ -338,16 +340,17 @@ class Robots:
             key, val = key.strip().lower(), val.strip()
             if key == "user-agent":
                 if in_rules:
-                    agents, in_rules = [], False
-                agents.append(val.lower())
-                self.groups.setdefault(val.lower(), [])
+                    agents, rules, in_rules = set(), [], False
+                agent = val.lower()
+                if agent not in agents:
+                    agents.add(agent)
+                    self.groups.setdefault(agent, []).append(rules)
             elif key in ("allow", "disallow"):
                 in_rules = True
-                if val and len(val) <= MAX_RULE_LEN:  # an empty Disallow means "allow everything"
+                if agents and val and len(val) <= MAX_RULE_LEN:  # empty Disallow = allow everything
                     anchored = val.endswith("$")
                     parts = re.sub(r"\*+", "*", val[:-1] if anchored else val).split("*")
-                    for a in agents:
-                        self.groups[a].append((key == "allow", val, parts, anchored))
+                    rules.append((key == "allow", val, parts, anchored))
 
     @staticmethod
     def _matches(parts, anchored, path):
@@ -376,9 +379,9 @@ class Robots:
             return True
         token = ua.lower()
         named = [a for a in self.groups if a != "*" and token.startswith(a)]
-        rules = self.groups.get(max(named, key=len) if named else "*", [])
+        rule_lists = self.groups.get(max(named, key=len) if named else "*", [])
         best = None
-        for allow, pattern, parts, anchored in rules:
+        for allow, pattern, parts, anchored in (r for lst in rule_lists for r in lst):
             if self._matches(parts, anchored, path) and (best is None or len(pattern) > len(best[1])
                                                           or (len(pattern) == len(best[1]) and allow)):
                 best = (allow, pattern)

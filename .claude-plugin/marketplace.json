@@ -1,6 +1,12 @@
 {
   "name": "gsc-indexing-fixer",
-  "owner": { "name": "Gopal Ojha", "url": "https://github.com/OjhaGopal" },
+  "owner": {
+    "name": "Gopal Ojha",
+    "url": "https://github.com/OjhaGopal"
+  },
+  "metadata": {
+    "description": "Diagnose and fix Google Search Console 'Why pages aren't indexed' issues from GSC exports, one template at a time, with live verification."
+  },
   "plugins": [
     {
       "name": "gsc-indexing-fixer",

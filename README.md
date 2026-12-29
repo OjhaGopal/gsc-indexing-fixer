@@ -4,7 +4,7 @@
   crawled/discovered not indexed). Analyse, fix on a git branch, verify live. MIT licensed.
 -->
 
-<img src="assets/hero.svg" width="1200" height="420" alt="gsc-indexing-fixer: Search Console's 1,486 not-indexed URLs (Not found 404, Page with redirect, Crawled - currently not indexed and more) go through analyse, fix on a branch, and verify live, and come out as 72 groups each fixed at the source, for example 583 that already redirect and need no action, and 39 /api/ 404s fixed by one route rule." />
+![gsc-indexing-fixer: Search Console's 1,486 not-indexed URLs (Not found 404, Page with redirect, Crawled - currently not indexed and more) go through analyse, fix on a branch, and verify live, and come out as 72 groups each fixed at the source, for example 583 that already redirect and need no action, and 39 /api/ 404s fixed by one route rule.](assets/hero.svg)
 
 <h1 align="center">gsc-indexing-fixer</h1>
 

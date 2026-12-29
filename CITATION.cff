@@ -15,7 +15,7 @@ abstract: >-
   exports into a grouped analysis, template-level fixes on a git branch, live
   verification, and a manual Search Console checklist.
 license: MIT
-version: 0.1.2
+version: 0.1.3
 date-released: '2026-12-29'
 keywords:
   - seo

@@ -44,6 +44,8 @@ MAX_HOPS = 10
 MAX_BYTES = 3 * 1024 * 1024
 GOOGLEBOT_LIMIT = 2 * 1024 * 1024
 SITEMAP_MAX_BYTES = 50 * 1024 * 1024  # Google's per-file sitemap limit
+ROBOTS_MAX_BYTES = 500 * 1024  # Google ignores robots.txt content past 500 KiB
+MAX_RULE_LEN = 2048
 ASSET_RX = re.compile(r"\.(js|mjs|css|map|json|xml|txt|woff2?|ttf|otf|eot|png|jpe?g|gif|webp|avif|svg|ico|mp4|webm|m3u8|ts|mp3|pdf|zip)$", re.I)
 SOFT404_RX = re.compile(r"\b(404|not found|page (?:does not|doesn't) exist|no longer available|nothing (?:was )?found|page not found)\b", re.I)
 
@@ -341,15 +343,31 @@ class Robots:
                 self.groups.setdefault(val.lower(), [])
             elif key in ("allow", "disallow"):
                 in_rules = True
-                if val:  # an empty Disallow means "allow everything"
+                if val and len(val) <= MAX_RULE_LEN:  # an empty Disallow means "allow everything"
+                    anchored = val.endswith("$")
+                    parts = re.sub(r"\*+", "*", val[:-1] if anchored else val).split("*")
                     for a in agents:
-                        self.groups[a].append((key == "allow", val, self._compile(val)))
+                        self.groups[a].append((key == "allow", val, parts, anchored))
 
     @staticmethod
-    def _compile(pattern):
-        anchored = pattern.endswith("$")
-        body = re.escape(pattern[:-1] if anchored else pattern).replace(r"\*", ".*")
-        return re.compile(body + ("$" if anchored else ""))
+    def _matches(parts, anchored, path):
+        """Wildcard match without backtracking: each `*`-separated part is found left to right
+        with str.find (leftmost is always safe for `*`-only globs). A regex translation of
+        patterns like `/*a*a*a...*b$` backtracks exponentially and could hang a run."""
+        if not path.startswith(parts[0]):
+            return False
+        pos = len(parts[0])
+        if len(parts) == 1:
+            return not anchored or pos == len(path)
+        for part in parts[1:-1]:
+            i = path.find(part, pos)
+            if i < 0:
+                return False
+            pos = i + len(part)
+        last = parts[-1]
+        if anchored:
+            return path.endswith(last) and len(path) - len(last) >= pos
+        return path.find(last, pos) >= 0
 
     def can_fetch(self, ua, url):
         p = urlsplit(url)
@@ -360,15 +378,17 @@ class Robots:
         named = [a for a in self.groups if a != "*" and token.startswith(a)]
         rules = self.groups.get(max(named, key=len) if named else "*", [])
         best = None
-        for allow, pattern, rx in rules:
-            if rx.match(path) and (best is None or len(pattern) > len(best[1])
-                                   or (len(pattern) == len(best[1]) and allow)):
+        for allow, pattern, parts, anchored in rules:
+            if self._matches(parts, anchored, path) and (best is None or len(pattern) > len(best[1])
+                                                          or (len(pattern) == len(best[1]) and allow)):
                 best = (allow, pattern)
         return best is None or best[0]
 
 
 def load_robots(origin, ua, throttle, timeout, site_checks):
-    status, _h, body, err = fetch(origin + "/robots.txt", ua, throttle, timeout)
+    # Google reads only the first 500 KiB of robots.txt; so do we.
+    status, _h, body, err = fetch(origin + "/robots.txt", ua, throttle, timeout, ROBOTS_MAX_BYTES)
+    body = body[:ROBOTS_MAX_BYTES]
     site_checks.setdefault("robots_txt", {})[origin] = {"status": status, "error": err}
     if status == 200:
         text = body.decode("utf-8", "replace")

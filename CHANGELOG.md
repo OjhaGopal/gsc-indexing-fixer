@@ -4,6 +4,8 @@
 - Fix: robots.txt checks now follow Google's rules (RFC 9309): `*` and `$` wildcards, only the most
   specific user-agent group applies, the longest rule wins, and Allow wins a tie. The old checker
   (`urllib.robotparser`) ignored wildcards, so rules like `Disallow: /*/tree/` were treated as allowed.
+- Security: robots.txt wildcards are matched without regex backtracking, so a hostile file can't hang
+  a run; robots.txt is capped at 500 KiB (Google's limit) and rules at 2,048 characters.
 - README: a definition up front, question-style headings, a comparison of approaches, and a table of
   all 15 Search Console reasons with what each means and its usual fix.
 - `assets/social-preview.png` for the repository's social preview.

@@ -12,6 +12,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -204,6 +205,14 @@ Disallow: /tmp/ok$
         self.assertFalse(self.ok("Googlebot", "/tmp/x"))
         self.assertTrue(self.ok("Bingbot", "/user/repo/tree/main"))
         self.assertFalse(self.ok("Googlebot-Image", "/anything"))
+
+    def test_hostile_wildcards_finish_fast(self):
+        # A regex translation backtracks exponentially on this; a hostile robots.txt could hang the run.
+        rb = live_check.Robots("User-agent: *\nDisallow: /" + "*a" * 30 + "*b$\nDisallow: /x**y\n")
+        start = time.monotonic()
+        self.assertTrue(rb.can_fetch("Googlebot", "https://ex.com/" + "a" * 5000))
+        self.assertFalse(rb.can_fetch("Googlebot", "https://ex.com/x/any/y"))
+        self.assertLess(time.monotonic() - start, 0.5)
 
     def test_empty_or_missing_file_allows_everything(self):
         self.assertTrue(live_check.Robots("").can_fetch("Googlebot", "https://ex.com/a"))
